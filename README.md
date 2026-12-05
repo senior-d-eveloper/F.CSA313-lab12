@@ -2,6 +2,24 @@
 
 F.CSA313 — Программ хангамжийн чанарын баталгаа ба тест (2026)
 
+- **Овог нэр:** ОВОГ НЭРЭЭ ЭНД БИЧНЭ ҮҮ
+- **Оюутны код:** ОЮУТНЫ КОДОО ЭНД БИЧНЭ ҮҮ
+
+Орчин:
+
+```
+$ java -version
+openjdk version "21.0.13.1" 2026-11-17
+OpenJDK Runtime Environment (build 21.0.13.1+2-1-24.04.1-Ubuntu)
+OpenJDK 64-Bit Server VM (build 21.0.13.1+2-1-24.04.1-Ubuntu, mixed mode, sharing)
+$ mvn -version
+Apache Maven 3.9.11 (3e54c93a704957b63ee3494413a2b544fd3d825b)
+Maven home: /opt/maven
+Java version: 21.0.13.1, vendor: Ubuntu, runtime: /usr/lib/jvm/java-21-openjdk-amd64
+Default locale: en_US, platform encoding: UTF-8
+OS name: "linux", version: "6.18.44-fc-v1252", arch: "amd64", family: "unix"
+```
+
 ## Хэсэг A: FSM (Mermaid)
 
 Спецификаци: `src/main/java/mn/edu/must/sqat/GumballMachine.java`-ийн толгойн тайлбар.
@@ -105,3 +123,59 @@ Event: `insertCoin, ejectCoin, turnCrank, refill(2)`; эхний бохь `{0, 1
 assert хийсэн, `hasCoin`-ийг шалгаагүй. Иймээс шилжилтийн хамралт 100% байсан ч алдаа «харагдаагүй».
 Checker нь тест бүрд assert бичихийн оронд **бүх төлөвт үргэлж үнэн байх ёстой инвариант**-ыг шалгадаг
 учраас үүнийг автоматаар барьсан.
+
+## Хэсэг D: Алдааг засах ба дахин баталгаажуулах
+
+**Алдаа:** `turnCrank()` нь `READY` → `SOLD_OUT` (сүүлийн бохь) салбарт `hasCoin = false` хийхээ
+«мартсан» — `hasCoin = false` зөвхөн `gumballs > 0` (→ IDLE) салбарт байсан. Иймээс SOLD_OUT төлөвт
+`hasCoin == true` үлдэж I3 зөрчигдсөн.
+
+**D1 — регресс тест (засварын өмнө УЛААН).** `GumballMachineTest`-д
+`regression_init1_insertCoin_turnCrank_hasCoinFalseInSoldOut` нэмсэн
+(`new GumballMachine(1)` → `insertCoin()` → `turnCrank()` → `assertFalse(hasCoin())`).
+`results/mvn-test-regression-red.txt`: **Tests run: 17, Failures: 1** — `expected: <false> but was: <true>`, BUILD FAILURE.
+
+**D2 — засвар** (src/main зөвхөн энэ commit-д өөрчлөгдсөн):
+
+```diff
+diff --git a/src/main/java/mn/edu/must/sqat/GumballMachine.java b/src/main/java/mn/edu/must/sqat/GumballMachine.java
+index f43ac6d..e6beafe 100644
+--- a/src/main/java/mn/edu/must/sqat/GumballMachine.java
++++ b/src/main/java/mn/edu/must/sqat/GumballMachine.java
+@@ -61,6 +61,6 @@ public class GumballMachine {
+         gumballs--;
+         dispensed++;
++        hasCoin = false;            // зоос аль ч салбарт «зарцуулагдсан»
+         if (gumballs > 0) {
+-            hasCoin = false;
+             state = State.IDLE;
+         } else {
+```
+
+**Дахин баталгаажуулалт:**
+- `results/checker-clean.txt`: шалгасан нийт дараалал **4095** (хоосон бус 4092), зөрчилтэй дараалал **0** — «гүн 5 хүртэл зөрчилгүй», BUILD SUCCESS.
+- `results/mvn-test-final.txt`: **Tests run: 18, Failures: 0, Errors: 0** (GumballMachineTest 17 — регресс орно — + ExplorerTest 1), BUILD SUCCESS.
+  Регресс тест улаанаас ногоон болсон.
+
+**«Гүн 5-д зөрчилгүй» = алдаагүй гэсэн баталгаа мөн үү?** Үгүй. Энэ нь зөвхөн бидний сонгосон
+хязгаарлагдмал орчинд — 5 хүртэлх урттай дараалал, эхний бохь {0, 1, 3}, `refill` зөвхөн 2-оор —
+I1–I3 зөрчигдөөгүйг баталдаг; 6+ алхамтай, өөр эхний утгатай (жишээ нь маш том тоо, int overflow),
+эсвэл `refill(n)`-ийн өөр n-тэй дарааллыг шалгаагүй. Мөн зөвхөн бичсэн 3 инвариантыг шалгадаг
+тул тэдгээрээр илэрхийлэгдээгүй алдаа (жишээ нь `dispensed` буруу тоологдох) үлдэж болно.
+Энэ машины төлөвийн орон зай жижиг тул гүн 5 нь практикт хангалттай итгэл өгнө, гэхдээ математик нотолгоо биш.
+
+## Дүгнэлт
+
+Загвараас тест гаргах (Хэсэг B) нь FSM-ийн шилжилт бүрийг системтэйгээр, 16 тусдаа тестээр хамарч,
+шилжилт бүрийн хүлээгдэж буй үр дүнг (төлөв, буцаах утга, үлдэгдэл) баримтжуулсан — гэхдээ зөвхөн
+бидний assert хийсэн талбаруудыг, зөвхөн нэг алхамын дараа шалгасан тул суулгасан алдааг алдсан.
+Инвариант шалгалт (Хэсэг C) нь «юуг шалгах вэ»-г тест бүрт биш, бүх төлөвт үргэлж үнэн байх
+I1–I3 гэсэн ерөнхий шинжээр тодорхойлж, 4095 дарааллыг автоматаар нэвтлэн хайснаар алдааг
+хоёрхон алхамтай хамгийн богино сөрөг жишээгээр (`[insertCoin, turnCrank]`, эхний бохь=1) барьсан.
+Хоёр арга нь бие биенээ нөхдөг: сөрөг жишээг ердийн регресс тест болгосноор (D1) checker-ийн олсон
+алдаа ирээдүйд дахин гарахаас хамгаална. Тест «энэ тохиолдолд зөв ажиллав» гэж хэлдэг бол
+баталгаажуулалт «энэ хүрээний бүх тохиолдолд шинж хадгалагдав» гэж хэлдэг.
+TLA+ (TLC model checker) шиг багаж энэ лабын Хэсэг C-г «том» болгодог: загварыг кодоос тусад нь
+математик хэлээр бичиж, гүнийн хязгааргүйгээр хүрч болох БҮХ төлөвийг (давхардлыг арилгаж) нэвтлэн
+хайж, инвариантыг бүх хүрэх төлөвт шалгаж, temporal (liveness) шинжүүдийг ч шалгадаг. Мөн
+параметрүүдийг (бохь, refill-ийн n) илүү өргөн хүрээнд авч, сөрөг жишээг алхам бүрийн трассаар гаргаж өгдөг.
